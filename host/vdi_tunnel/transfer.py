@@ -117,12 +117,14 @@ def put_file_to_linux(call_tool, args, progress=lambda m: None):
     if not direct:
         steps.append(f"mv -f '{staged}' '{remote}'")
     if args.get("mode"):
-        steps.append(f"chmod {args['mode']} '{remote}'")
+        steps.append(f"chmod {args['mode']} '{remote}' || echo CHMOD_FAILED")
     steps.append(f"sha256sum '{remote}'")
     out = call_tool("run_command", {"command": "plink", "args": [
-        "-load", session, "-batch", " && ".join(steps)], "timeoutMs": 60000, "parser": "raw"})
+        "-load", session, "-batch", "; ".join(steps)], "timeoutMs": 60000, "parser": "raw"})
     m = re.search(r"\b([0-9a-f]{64})\b", out)
     remote_sha = m.group(1) if m else None
     ok = remote_sha == sha
     res = {"remote_path": remote, "size": len(data), "sha256": sha, "remote_sha256": remote_sha, "ok": ok}
+    if not ok or "CHMOD_FAILED" in out:
+        res["remote_output"] = out[:500]
     return json.dumps(res), not ok
