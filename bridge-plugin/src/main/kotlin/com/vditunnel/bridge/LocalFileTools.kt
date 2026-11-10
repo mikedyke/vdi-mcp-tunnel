@@ -87,6 +87,23 @@ object LocalFileTools {
         if (!Files.exists(path)) throw IllegalStateException("not found: $path")
         if (Files.isDirectory(path)) throw IllegalStateException("is a directory: $path")
         val asBase64 = bool(args, "asBase64", false)
+        if (args.has("offset") || args.has("length")) {
+            // Ranged read: a base64 chunk plus total size, for host-side chunked fetches.
+            val total = Files.size(path)
+            val offset = if (args.has("offset")) args.get("offset").asLong else 0L
+            val want = if (args.has("length")) args.get("length").asLong else total - offset
+            if (offset < 0 || offset > total) throw IllegalStateException("offset $offset out of range (size $total)")
+            if (want < 0) throw IllegalStateException("negative length")
+            val n = minOf(want, total - offset).toInt()
+            val buf = ByteArray(n)
+            java.io.RandomAccessFile(path.toFile(), "r").use { f -> f.seek(offset); f.readFully(buf) }
+            val out = JsonObject()
+            out.addProperty("offset", offset)
+            out.addProperty("length", n)
+            out.addProperty("total_size", total)
+            out.addProperty("base64", Base64.getEncoder().encodeToString(buf))
+            return out.toString()
+        }
         val bytes = Files.readAllBytes(path)
         if (asBase64) return Base64.getEncoder().encodeToString(bytes)
         val decoder = StandardCharsets.UTF_8.newDecoder()
@@ -479,6 +496,8 @@ object LocalFileTools {
             obj(
                 "path" to prop("string", "Absolute path to read."),
                 "asBase64" to prop("boolean", "Return base64-encoded bytes instead of UTF-8 text. Default false."),
+                "offset" to prop("integer", "Optional byte offset. With offset/length the reply is JSON {offset,length,total_size,base64} for one chunk."),
+                "length" to prop("integer", "Optional max bytes to read from offset (clamped to file size)."),
             ),
             listOf("path"),
         ),

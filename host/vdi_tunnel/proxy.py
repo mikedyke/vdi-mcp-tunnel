@@ -5,7 +5,7 @@ MCP stdio framing = newline-delimited JSON-RPC. We forward requests over the Tun
 schema only crosses the QR channel once. Swap this hand-rolled loop for the official
 `mcp` SDK later if preferred."""
 import sys, json, os, time, traceback
-from . import jobs
+from . import jobs, transfer
 from .tunnel import Tunnel, TunnelError
 
 class Proxy:
@@ -76,9 +76,9 @@ class Proxy:
         elif method == "notifications/initialized":
             pass  # notification, no reply
         elif method == "tools/list":
-            self._reply(id_, {"tools": self._tools() + list(jobs.LOCAL_TOOLS.values())})
+            self._reply(id_, {"tools": self._tools() + list(jobs.LOCAL_TOOLS.values()) + list(transfer.LOCAL_TOOLS.values())})
         elif method == "tools/call":
-            if msg.get("params", {}).get("name") in jobs.LOCAL_TOOLS:
+            if msg.get("params", {}).get("name") in jobs.LOCAL_TOOLS or msg.get("params", {}).get("name") in transfer.LOCAL_TOOLS:
                 self._local_tool(msg)
             else:
                 self._forward(msg)
@@ -145,9 +145,10 @@ class Proxy:
         started = time.monotonic()
         notify = self._progress_notifier(msg)
         try:
-            text, is_error = jobs.run_tests(
-                self._call_ide_tool, msg["params"].get("arguments") or {},
-                progress=(lambda m: notify(time.monotonic() - started, m)) if notify else (lambda m: None))
+            progress = (lambda m: notify(time.monotonic() - started, m)) if notify else (lambda m: None)
+            fn = {"fetch_file": transfer.fetch_file,
+                  "put_file_to_linux": transfer.put_file_to_linux}.get(msg["params"].get("name"), jobs.run_tests)
+            text, is_error = fn(self._call_ide_tool, msg["params"].get("arguments") or {}, progress=progress)
         except Exception as e:
             traceback.print_exc(file=sys.stderr)
             text, is_error = f"{type(e).__name__}: {e}", True
