@@ -2,3 +2,10 @@ mss>=9.0
 opencv-contrib-python>=4.9   # provides cv2.aruco
 numpy>=1.26
 zxing-cpp>=2.2               # QR decode; pyzbar's bundled zbar DLL crashes on our binary QRs
+
+# --- GUI driver only (vdi_tunnel/deskdrive.py, tools/vdictl.py); the tunnel itself needs none of this ---
+# pytesseract>=0.3.10        # OCR wrapper; needs the tesseract binary (C:\Program Files\Tesseract-OCR)
+# Language data: put eng.traineddata + deu.traineddata into host/tools/tessdata/ (gitignored):
+#   copy eng from the tesseract install, download deu from
+#   https://github.com/tesseract-ocr/tessdata_fast/raw/main/deu.traineddata
+# Without that folder the driver falls back to the system install (English only).

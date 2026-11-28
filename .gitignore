@@ -16,6 +16,8 @@ __pycache__/
 venv/
 # runtime cache, not source (inline comments are NOT allowed on a pattern line)
 host/tools_cache.json
+# OCR language data for the GUI driver (download, see host/requirements.txt), not source
+host/tools/tessdata/
 
 # --- Local helper scripts ---
 claude.bat
