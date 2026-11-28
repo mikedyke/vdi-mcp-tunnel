@@ -51,22 +51,29 @@ class Tunnel:
         fp = self.cfg.frame_payload
         chunks = [comp[i:i+fp] for i in range(0, len(comp), fp)] or [b""]
         total = len(chunks)
-        self._focus_textarea(calib)
-        self.io.clear_field()  # start each request from an empty textarea (multi-command safe)
-        ack = 0
-        for seq, chunk in enumerate(chunks):
-            line = P.req_to_line(P.pack_req(gen_id, seq, total, codec, chunk))
-            expected = P.rolling_ack(ack, chunk)
-            for attempt in range(self.cfg.arq_max_retries):
-                self.io.type_text(line + "\n")
-                if self._await_ack(calib, expected):
-                    ack = expected; break
-                print(f"[arq] gen={gen_id} seq={seq} retransmit (attempt {attempt+1})",
-                      file=sys.stderr, flush=True)
-                time.sleep(0.1 * (attempt + 1))
-            else:
-                raise TunnelError(f"uplink ARQ failed at chunk {seq}")
-        self.io.type_text("END\n")
+        # Brackets the whole exchange so a backend that can only drive input through a
+        # briefly-foregrounded window (RdpBgBackend) steals focus once per request, not once
+        # per chunk; backends that never need to foreground (BgBackend, LegacyBackend) no-op.
+        self.io.begin_input()
+        try:
+            self._focus_textarea(calib)
+            self.io.clear_field()  # start each request from an empty textarea (multi-command safe)
+            ack = 0
+            for seq, chunk in enumerate(chunks):
+                line = P.req_to_line(P.pack_req(gen_id, seq, total, codec, chunk))
+                expected = P.rolling_ack(ack, chunk)
+                for attempt in range(self.cfg.arq_max_retries):
+                    self.io.type_text(line + "\n")
+                    if self._await_ack(calib, expected):
+                        ack = expected; break
+                    print(f"[arq] gen={gen_id} seq={seq} retransmit (attempt {attempt+1})",
+                          file=sys.stderr, flush=True)
+                    time.sleep(0.1 * (attempt + 1))
+                else:
+                    raise TunnelError(f"uplink ARQ failed at chunk {seq}")
+            self.io.type_text("END\n")
+        finally:
+            self.io.end_input()
 
     def _focus_textarea(self, calib):
         """Click the textarea and confirm the panel's focus bar goes green before typing.

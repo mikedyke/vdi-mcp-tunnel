@@ -31,14 +31,19 @@ class Config:
     ack_timeout_ms: int = 1500
     # --- Capture / input backend ---
     background_mode: bool = os.environ.get("VDI_TUNNEL_BACKGROUND", "1") != "0"
-                                     # True: PrintWindow capture + posted messages to the ICA
-                                     #   display child (reads through occlusion, never steals
-                                     #   focus/cursor). False: legacy mss grab + SendInput
-                                     #   (needed for non-Citrix sessions, e.g. Windows 365 /
-                                     #   RDP; set env VDI_TUNNEL_BACKGROUND=0).
-    ica_window_title_substr: str = ""  # optional filter to pick the right Citrix session window
-                                     #   when several are open (matched against the title, case-
-                                     #   insensitive). Empty = first window with a CtxICADisp child.
+                                     # True: occlusion-resistant PrintWindow capture, auto-picking
+                                     #   BgBackend (Citrix: posted messages, never steals focus/
+                                     #   cursor) or RdpBgBackend (Windows 365/msrdc: SendInput
+                                     #   through a briefly-foregrounded-then-restored window --
+                                     #   msrdc.exe doesn't react to posted window messages, see
+                                     #   winio.py's module docstring). False: legacy mss grab +
+                                     #   SendInput, needing the window kept foreground/active by
+                                     #   the operator for the whole call (set VDI_TUNNEL_BACKGROUND=0
+                                     #   as a manual fallback if neither auto-detected backend works).
+    ica_window_title_substr: str = ""  # optional filter to pick the right session window when
+                                     #   several are open (matched against the title, case-
+                                     #   insensitive; applies to both Citrix and RDP detection).
+                                     #   Empty = first visible window of the right class.
     # --- MCP proxy ---
     tools_cache_path: str = "tools_cache.json"
 
