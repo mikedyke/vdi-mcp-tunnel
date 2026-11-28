@@ -111,6 +111,7 @@ class TunnelController(
             val handler: ((String, JsonObject) -> String)? = when {
                 name != null && name in LocalFileTools.NAMES -> LocalFileTools::call
                 name != null && name in ProcessTools.NAMES -> ProcessTools::call
+                name != null && name in WindowTools.NAMES -> WindowTools::call
                 else -> null
             }
             if (name != null && handler != null) {
@@ -134,6 +135,7 @@ class TunnelController(
         if (result != null && tools != null) {
             LocalFileTools.toolDefinitions().forEach { tools.add(it) }
             ProcessTools.toolDefinitions().forEach { tools.add(it) }
+            WindowTools.toolDefinitions().forEach { tools.add(it) }
             Gson().toJson(obj)
         } else reply
     } catch (e: Exception) { reply }
