@@ -51,12 +51,25 @@ class TunnelController(
         Thread(r, "vdi-tunnel-forward").apply { isDaemon = true }
     }
 
+    // The request is forwarded as soon as its last chunk arrives, but the host still types
+    // "END\n" after that. A tool that moves keyboard focus to another window must not run
+    // before those keystrokes have landed here: on 2026-11-30 activate_window raised an
+    // Explorer window and the trailing END + Enter opened the file selected in it.
+    @Volatile private var endSeen = false
+
+    private fun awaitEndLine(maxMs: Long = 3000) {
+        val deadline = System.currentTimeMillis() + maxMs
+        while (!endSeen && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        Thread.sleep(150)   // let the Enter key-up arrive as well
+    }
+
     // ---- uplink: called per completed textarea line ----
     fun acceptLine(line: String) {
-        if (line.trim() == "END") { finishRequest(); return }
+        if (line.trim() == "END") { endSeen = true; finishRequest(); return }
         val r = Protocol.parseReqLine(line) ?: return
         if (state != State.RECEIVING || r.genId != genId) {   // new request
             chunks.clear(); rxHash = 0L; genId = r.genId; state = State.RECEIVING
+            endSeen = false
         }
         if (!chunks.containsKey(r.seq)) {
             chunks[r.seq] = r.chunk
@@ -116,6 +129,7 @@ class TunnelController(
             }
             if (name != null && handler != null) {
                 val args = params.getAsJsonObject("arguments") ?: JsonObject()
+                if (name in WindowTools.NAMES && name != "list_windows") awaitEndLine()
                 return try {
                     successReply(id, handler(name, args))
                 } catch (e: Exception) {
